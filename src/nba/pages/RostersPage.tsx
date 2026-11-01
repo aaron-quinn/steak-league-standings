@@ -2,7 +2,6 @@ import clsx from 'clsx';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import PlayerName from '../components/PlayerName';
-import { signed } from '../components/RowValue';
 import SeasonStatus from '../components/SeasonStatus';
 import Shell, { Loading } from '../components/Shell';
 import type { NbaLeague } from '../lib/data';
@@ -15,6 +14,7 @@ import {
   positionGroup,
   slotComparisons,
   type Acquired,
+  type PositionGroup,
   type RosterModel,
   type RosterPlayer,
   type SlotComparison,
@@ -172,6 +172,14 @@ function CategoryCells({ id, cats }: { id: number; cats: ReturnType<typeof useCa
   );
 }
 
+// The per-player category columns sort by impact, so volume matters for shooting
+const categorySortTitle = (i: number) =>
+  i >= 6 ? `Sort by ${CATEGORIES[i].label} impact, counting volume` : `Sort by ${CATEGORIES[i].label}`;
+
+// Why a player's value is what it is, on the Value cell
+const availabilityTitle = (p: RosterPlayer, basis: Basis) =>
+  `${basis === 'projected' ? 'Projected from here' : 'Produced so far'} · ${Math.round(p.remaining)} NBA games left · ${Math.round(p.availability * 100)}% expected to play · ${p.availabilitySource}`;
+
 function acquiredLabel(a: Acquired | undefined, league: NbaLeague) {
   if (!a) return { text: '—', title: undefined };
   const on = (day: number) => shortDate(dateOfDay(league.opener, day));
@@ -187,17 +195,28 @@ function acquiredLabel(a: Acquired | undefined, league: NbaLeague) {
   }
 }
 
-function SlotTag({ p }: { p: RosterPlayer }) {
+function SlotTag({ p, showSlot = true }: { p: RosterPlayer; showSlot?: boolean }) {
+  const status =
+    p.status && p.status !== 'ACTIVE'
+      ? p.status === 'DAY_TO_DAY'
+        ? 'DTD'
+        : p.status.replace(/_/g, ' ')
+      : undefined;
+  const missed = p.out >= 2;
   return (
     <>
-      {p.slot === IR && <span className="nba-roster-tag" title="On injured reserve: doesn’t count">IR</span>}
-      {p.slot === BENCH && <span className="nba-roster-tag" title="On the bench this week">BE</span>}
-      {p.status && p.status !== 'ACTIVE' && (
-        <span className="nba-roster-tag out" title={`ESPN injury status: ${p.status.replace(/_/g, ' ')}`}>
-          {p.status === 'DAY_TO_DAY' ? 'DTD' : p.status.replace(/_/g, ' ')}
+      {showSlot && p.slot === IR && <span className="nba-roster-tag" title="On injured reserve: doesn’t count">IR</span>}
+      {showSlot && p.slot === BENCH && <span className="nba-roster-tag" title="On the bench this week">BE</span>}
+      {status && (
+        <span
+          className="nba-roster-tag out"
+          title={`ESPN injury status: ${p.status!.replace(/_/g, ' ')}${missed ? ` · missed ${p.out} straight` : ''}`}
+        >
+          {status}
+          {missed ? ` · ${p.out}` : ''}
         </span>
       )}
-      {p.out >= 2 && (
+      {!status && missed && (
         <span className="nba-roster-tag out" title={`Missed his NBA team’s last ${p.out} games`}>
           Missed {p.out}
         </span>
@@ -244,6 +263,7 @@ function TeamsView({ league, model, basis }: { league: NbaLeague; model: RosterM
     setTeam(id === model.teams[0].id ? null : String(id));
     rosterRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  const comparisons = useMemo(() => slotComparisons(model.teams, basis), [model, basis]);
 
   return (
     <>
@@ -251,8 +271,10 @@ function TeamsView({ league, model, basis }: { league: NbaLeague; model: RosterM
         <div className="nba-injury-main">
           <StrengthTable league={league} model={model} selected={selected.id} onSelect={select} />
         </div>
-        <CategoryStrength league={league} model={model} />
+        <CategoryStrength league={league} model={model} selected={selected.id} onSelect={select} />
       </div>
+
+      <MiniSlotGrid league={league} teams={model.teams} comparisons={comparisons} selected={selected.id} onSelect={select} />
 
       <section className="nba-panel nba-roster-panel" aria-label="Roster" ref={rosterRef}>
         <div className="nba-panel-head">
@@ -268,7 +290,7 @@ function TeamsView({ league, model, basis }: { league: NbaLeague; model: RosterM
             </select>
           </label>
         </div>
-        <RosterCard league={league} model={model} team={selected} basis={basis} />
+        <RosterCard league={league} model={model} team={selected} basis={basis} comparisons={comparisons} />
       </section>
     </>
   );
@@ -306,6 +328,7 @@ function SortHeader<K extends string | number>({
   onSort,
   title,
   className = 'num',
+  style,
 }: {
   label: string;
   column: K;
@@ -313,10 +336,17 @@ function SortHeader<K extends string | number>({
   onSort: (key: K) => void;
   title?: string;
   className?: string;
+  style?: React.CSSProperties;
 }) {
   const on = sort.key === column;
   return (
-    <th className={className} scope="col" title={title} aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : undefined}>
+    <th
+      className={className}
+      scope="col"
+      title={title}
+      style={style}
+      aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : undefined}
+    >
       <button className={clsx('nba-sort', { on })} onClick={() => onSort(column)}>
         {label}
       </button>
@@ -378,15 +408,21 @@ function StrengthTable({
             <tr>
               <th className="rank" scope="col">#</th>
               <th className="team-cell" scope="col" style={{ textAlign: 'left' }}>Manager</th>
-              <SortHeader label="Roster" column="roster" sort={sort} onSort={onSort} title="Roto points the projected nine would score from here on, against every other team’s nine" />
+              <SortHeader
+                label={`Best ${model.starters}`}
+                column="roster"
+                sort={sort}
+                onSort={onSort}
+                title={`Roto points the projected best ${model.starters} would score from here on, against every other team’s`}
+              />
               <SortHeader label="Today" column="today" sort={sort} onSort={onSort} title="The standings today" />
-              <SortHeader label="Finish" column="finish" sort={sort} onSort={onSort} title="Today’s totals plus each projected nine’s rest of the season" />
+              <SortHeader label="Finish" column="finish" sort={sort} onSort={onSort} title="Today’s totals plus each projected best nine’s rest of the season" />
               <SortHeader
                 label="Gap"
                 column="gap"
                 sort={sort}
                 onSort={onSort}
-                title={gapTo === 'finish' ? 'Projected finish points minus today’s' : 'Roster strength points minus today’s'}
+                title={gapTo === 'finish' ? 'Projected finish points minus today’s' : 'Best-nine points minus today’s'}
               />
               <th scope="col" title="Roster strength each day: that day’s roster, every player at today’s projection">Trend</th>
             </tr>
@@ -395,7 +431,20 @@ function StrengthTable({
             {rows.map((t, i) => {
               const g = gap(t);
               return (
-                <tr key={t.id} className={clsx('openable', { selected: t.id === selected })} onClick={() => onSelect(t.id)}>
+                <tr
+                  key={t.id}
+                  className={clsx('openable', { selected: t.id === selected })}
+                  onClick={() => onSelect(t.id)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(t.id);
+                    }
+                  }}
+                  tabIndex={0}
+                  aria-current={t.id === selected ? 'true' : undefined}
+                >
                   <td className="rank">{i + 1}</td>
                   <td className="team-cell">
                     <Who league={league} id={t.id} />
@@ -426,21 +475,36 @@ function StrengthTable({
         </table>
       </div>
       <p className="nba-foot nba-panel-foot">
-        <b>Roster</b> runs each team’s best nine (a week’s starters, IR left out) through the roto standings for the rest
-        of the season, with no head start. Each player projects at his per-game line blended with his last two seasons
-        (rookies with a typical end-of-roster line), times projected games remaining, capped at his NBA team’s
-        games left. Availability uses a RotoWire snapshot for up to 48 hours, then ESPN, then historical availability.
-        Projections may lag injury news.
-        <b>Finish</b> adds today’s totals; <b>Gap</b> is how far either sits from today’s points. Positions
-        aren’t checked. Values are in roto points at last season’s rates, as on the Waivers page. Tap a team to see its
-        roster.
+        <b>Best {model.starters}</b> runs each team’s best {model.starters} by projected value (IR left out) through the
+        roto standings for the rest of the season, with no head start. Each player projects at his per-game line blended
+        with his last two seasons (rookies with a typical end-of-roster line), times projected games remaining, capped at
+        his NBA team’s games left. Availability uses a RotoWire snapshot for up to 48 hours, then ESPN, then historical
+        availability. Projections may lag injury news.
+        <b>Finish</b> adds today’s totals; <b>Gap</b> is how far either sits from today’s points. Positions aren’t
+        checked. Values are in roto points at last season’s rates, as on the Waivers page. Tap or press Enter on a team to
+        see its roster.
       </p>
     </section>
   );
 }
 
-function CategoryStrength({ league, model }: { league: NbaLeague; model: RosterModel }) {
+type CategorySort = 'roster' | number;
+
+function CategoryStrength({
+  league,
+  model,
+  selected,
+  onSelect,
+}: {
+  league: NbaLeague;
+  model: RosterModel;
+  selected: number;
+  onSelect: (id: number) => void;
+}) {
   const count = model.teams.length;
+  const [sort, onSort] = useSort<CategorySort>('roster');
+  const key = (t: TeamStrength) => (sort.key === 'roster' ? t.roster.points : t.roster.categories[sort.key].value);
+  const rows = [...model.teams].sort((a, b) => (sort.desc ? 1 : -1) * (key(b) - key(a)));
   return (
     <section className="nba-panel" aria-label="Roster strength by category">
       <div className="nba-panel-head">
@@ -450,17 +514,46 @@ function CategoryStrength({ league, model }: { league: NbaLeague; model: RosterM
         <table className="nba-table nba-injury-heat nba-strength-cats">
           <thead>
             <tr>
-              <th className="team-cell sticky" scope="col" style={{ textAlign: 'left' }}>Manager</th>
-              {CATEGORIES.map((c) => (
-                <th key={c.key} scope="col">{c.label}</th>
+              <SortHeader
+                label="Manager"
+                column="roster"
+                sort={sort}
+                onSort={onSort}
+                className="team-cell sticky"
+                style={{ textAlign: 'left' }}
+                title="Sort by best-nine strength"
+              />
+              {CATEGORIES.map((c, i) => (
+                <SortHeader
+                  key={c.key}
+                  label={c.label}
+                  column={i}
+                  sort={sort}
+                  onSort={onSort}
+                  className=""
+                  title={`Sort by ${c.label}`}
+                />
               ))}
             </tr>
           </thead>
           <tbody>
-            {model.teams.map((t) => {
+            {rows.map((t) => {
               const team = league.teams.find((x) => x.id === t.id)!;
               return (
-                <tr key={t.id}>
+                <tr
+                  key={t.id}
+                  className={clsx('openable', { selected: t.id === selected })}
+                  onClick={() => onSelect(t.id)}
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(t.id);
+                    }
+                  }}
+                  tabIndex={0}
+                  aria-current={t.id === selected ? 'true' : undefined}
+                >
                   <th className="team-cell sticky" scope="row">
                     <span className="who">{personName(team)}</span>
                   </th>
@@ -471,9 +564,10 @@ function CategoryStrength({ league, model }: { league: NbaLeague; model: RosterM
                       <td
                         key={CATEGORIES[i].key}
                         style={{ '--heat': heat(p) } as React.CSSProperties}
-                        title={`${CATEGORIES[i].label}: ${ordinal(Math.floor(rank))} of ${count} from here`}
+                        title={`${CATEGORIES[i].label}: ${ordinal(Math.floor(rank))} of ${count} · ${CATEGORIES[i].format(c.value)} from here`}
                       >
-                        {Math.floor(rank)}
+                        <b>{Math.floor(rank)}</b>
+                        <small>{CATEGORIES[i].format(c.value)}</small>
                       </td>
                     );
                   })}
@@ -483,6 +577,10 @@ function CategoryStrength({ league, model }: { league: NbaLeague; model: RosterM
           </tbody>
         </table>
       </div>
+      <p className="nba-foot nba-panel-foot">
+        Rank from here; the small number is the category total. Tap or press Enter on a column to sort, or a team to open
+        its roster.
+      </p>
     </section>
   );
 }
@@ -492,10 +590,14 @@ type RosterSort = 'proj' | 'season' | 'value' | 'games' | 'slot' | number;
 const GROUP_NAME = { G: 'guard', F: 'forward', C: 'center' } as const;
 const GROUP_ORDER = { G: 0, F: 1, C: 2 } as const;
 
+// Where a place sits between 1st (1) and last (0), for the rank bars
+const slotPercentile = (rank: number | undefined, teams: number | undefined) =>
+  rank !== undefined && teams !== undefined && teams > 1 ? (teams - rank) / (teams - 1) : undefined;
+
 type GroupKey = 'starters' | 'bench' | 'G' | 'F' | 'C';
 
 const GROUP_ROWS: { key: GroupKey; label: string }[] = [
-  { key: 'starters', label: 'Starters' },
+  { key: 'starters', label: 'Best' },
   { key: 'bench', label: 'Bench' },
   { key: 'G', label: 'Guards' },
   { key: 'F', label: 'Forwards' },
@@ -506,40 +608,45 @@ interface BarRow {
   id: string | number;
   label: string;
   name: string;
-  delta?: number;
   rank?: number;
   teams?: number;
   title: string;
 }
 
-// A centered bar: the center is the other rosters' average for the group or
-// place, so the fill grows right above it and left below.
-function StrengthRows({ rows, scale, overview = false }: { rows: BarRow[]; scale: number; overview?: boolean }) {
+// A rank bar: the center is the median, so the fill grows right for a place
+// above it and left for one below. The length is the percentile, not the
+// point margin, so 1st is the longest bar on the right and last on the left.
+function StrengthRows({ rows, overview = false }: { rows: BarRow[]; overview?: boolean }) {
   return (
     <div className={clsx('nba-slot-rows', { overview })}>
-      {rows.map((row) => (
-        <div key={row.id} className={clsx('nba-slot-row', { empty: row.delta === undefined })} title={row.title}>
-          <span className="nba-slot-label">{row.label}</span>
-          <span className="nba-slot-name">{row.name}</span>
-          <span className="nba-slot-track" aria-hidden="true">
-            {row.delta !== undefined && (
-              <i
-                className={clsx('nba-slot-fill', row.delta >= 0 ? 'pos' : 'neg')}
-                style={{ width: `${(Math.abs(row.delta) / scale) * 50}%` }}
-              />
-            )}
-          </span>
-          <span
-            className={clsx('nba-slot-delta', {
-              'nba-good': row.delta !== undefined && row.delta >= 0.5,
-              'nba-bad': row.delta !== undefined && row.delta <= -0.5,
-            })}
-          >
-            {row.delta === undefined ? '—' : signed(row.delta)}
-            <small>{row.delta === undefined ? 'no rival' : `${ordinal(row.rank!)} of ${row.teams!}`}</small>
-          </span>
-        </div>
-      ))}
+      {rows.map((row) => {
+        const percentile = slotPercentile(row.rank, row.teams);
+        const width = percentile === undefined ? 0 : Math.abs(percentile - 0.5) * 100;
+        return (
+          <div key={row.id} className={clsx('nba-slot-row', { empty: row.rank === undefined })} title={row.title}>
+            <span className="nba-slot-label">{row.label}</span>
+            <span className="nba-slot-name">{row.name}</span>
+            <span className="nba-slot-track" aria-hidden="true">
+              {percentile !== undefined && width > 0 && (
+                <i
+                  className={clsx('nba-slot-fill', percentile >= 0.5 ? 'pos' : 'neg')}
+                  style={{ width: `${width}%` }}
+                />
+              )}
+            </span>
+            <span
+              className={clsx('nba-slot-rank', {
+                'nba-good': percentile !== undefined && percentile > 0.5,
+                'nba-bad': percentile !== undefined && percentile < 0.5,
+              })}
+            >
+              {row.rank === undefined ? '—' : ordinal(row.rank)}
+              <small>{row.rank === undefined ? 'no rival' : `of ${row.teams!}`}</small>
+            </span>
+            <span className="sr-only">{row.title}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -557,18 +664,18 @@ function playerRows(
     const group = positional ? comparison?.position?.group : undefined;
     const delta = place.average === undefined ? undefined : value(p, basis) - place.average;
     const label = group ? `${group}${place.slot}` : `#${place.slot}`;
-    const what = group ? `${ordinal(place.slot)} ${GROUP_NAME[group]}` : `${ordinal(place.slot)} on this roster`;
+    const what = group ? `${ordinal(place.slot)} ${GROUP_NAME[group]}` : `${ordinal(place.slot)} slot`;
     const title =
       delta === undefined
         ? group
           ? `No other team has a ${ordinal(place.slot)} ${GROUP_NAME[group]}`
-          : 'No other team has a player in this place'
+          : 'No other team has a player in this slot'
         : `${p.name} · ${what}: ${value(p, basis).toFixed(1)} against the other rosters’ ${place.average!.toFixed(1)} average (${ordinal(place.rank!)} of ${place.teams!})`;
-    return [{ id: p.id, label, name: lastName(p.name), delta, rank: place.rank, teams: place.teams, title }];
+    return [{ id: p.id, label, name: lastName(p.name), rank: place.rank, teams: place.teams, title }];
   });
 }
 
-// Starters, bench and position groups as totals, for the overview chart
+// Best 9, bench and position groups as totals, for the overview chart
 function groupTotals(team: TeamStrength, basis: Basis): Record<GroupKey, number> {
   const nonIR = team.players.filter((p) => p.slot !== IR);
   const sum = (ps: RosterPlayer[]) => ps.reduce((s, p) => s + value(p, basis), 0);
@@ -581,7 +688,7 @@ function groupTotals(team: TeamStrength, basis: Basis): Record<GroupKey, number>
   };
 }
 
-function groupRows(team: TeamStrength, teams: TeamStrength[], basis: Basis, hasPositions: boolean) {
+function groupRows(team: TeamStrength, teams: TeamStrength[], basis: Basis, hasPositions: boolean, starters: number) {
   const totals = new Map(teams.map((t) => [t.id, groupTotals(t, basis)]));
   const mine = totals.get(team.id)!;
   const keys = GROUP_ROWS.filter(({ key }) => hasPositions || key === 'starters' || key === 'bench');
@@ -589,27 +696,28 @@ function groupRows(team: TeamStrength, teams: TeamStrength[], basis: Basis, hasP
     const all = teams.map((t) => totals.get(t.id)![key]);
     const total = mine[key];
     const average = all.length > 1 ? (all.reduce((s, v) => s + v, 0) - total) / (all.length - 1) : undefined;
-    const delta = average === undefined ? undefined : total - average;
     const rank = average === undefined ? undefined : 1 + all.filter((v) => v > total + 1e-9).length;
+    const shown = key === 'starters' ? `Best ${starters}` : label;
     const title =
       average === undefined
         ? 'No other team to compare with'
-        : `${label} · ${total.toFixed(1)} roto points against the other rosters’ ${average.toFixed(1)} average (${ordinal(rank!)} of ${all.length})`;
-    return { id: key, label, name: `${total.toFixed(1)} pts`, delta, rank, teams: all.length, title };
+        : `${shown} · ${total.toFixed(1)} roto points against the other rosters’ ${average.toFixed(1)} average (${ordinal(rank!)} of ${all.length})`;
+    return { id: key, label: shown, name: `${total.toFixed(1)} pts`, rank, teams: all.length, title };
   });
-  const scale = Math.max(1, ...rows.map((row) => (row.delta === undefined ? 0 : Math.abs(row.delta))));
-  return { rows, scale };
+  return rows;
 }
 
 function SlotStrength({
   team,
   teams,
+  starters,
   comparisons,
   basis,
   hasPositions,
 }: {
   team: TeamStrength;
   teams: TeamStrength[];
+  starters: number;
   comparisons: Map<number, SlotComparison>;
   basis: Basis;
   hasPositions: boolean;
@@ -623,34 +731,31 @@ function SlotStrength({
       const pb = comparisons.get(b.id)!.position!;
       return GROUP_ORDER[pa.group] - GROUP_ORDER[pb.group] || pa.slot - pb.slot;
     });
-  const deltas = [...overall, ...positional].flatMap((p) => {
-    const comparison = comparisons.get(p.id)!;
-    return [comparison.overall, comparison.position]
-      .filter((place) => place?.average !== undefined)
-      .map((place) => Math.abs(value(p, basis) - place!.average!));
-  });
-  const scale = Math.max(1, ...deltas);
-  const overview = groupRows(team, teams, basis, hasPositions);
+  const overallRows = playerRows(overall, comparisons, basis);
+  const positionRows = playerRows(positional, comparisons, basis, true);
+  const overviewRows = groupRows(team, teams, basis, hasPositions, starters);
 
   return (
     <section className="nba-slot-strength" aria-label="Strength against the league">
       <div className="nba-slot-head">
         <h4 className="nba-slot-title">Against the league</h4>
-        <span className="nba-slot-sub">Bars start at the other rosters’ average for the same group or place; IR left out.</span>
+        <span className="nba-slot-sub">
+          Bars show rank against the other rosters at the same group or slot; the center is the median. IR left out.
+        </span>
       </div>
       <div className="nba-slot-overview">
         <h5>Overview</h5>
-        <StrengthRows rows={overview.rows} scale={overview.scale} overview />
+        <StrengthRows rows={overviewRows} overview />
       </div>
       <div className={clsx('nba-slot-grid', { one: !hasPositions })}>
         <div className="nba-slot-chart">
           <h5>By slot</h5>
-          <StrengthRows rows={playerRows(overall, comparisons, basis)} scale={scale} />
+          <StrengthRows rows={overallRows} />
         </div>
         {hasPositions && (
           <div className="nba-slot-chart">
             <h5>By position</h5>
-            <StrengthRows rows={playerRows(positional, comparisons, basis, true)} scale={scale} />
+            <StrengthRows rows={positionRows} />
           </div>
         )}
       </div>
@@ -658,9 +763,95 @@ function SlotStrength({
   );
 }
 
-function RosterCard({ league, model, team, basis }: { league: NbaLeague; model: RosterModel; team: TeamStrength; basis: Basis }) {
+// A tiny version of the By slot chart for each team, side by side: a quick
+// shape comparison across the league, with the selected team highlighted.
+function MiniSlotGrid({
+  league,
+  teams,
+  comparisons,
+  selected,
+  onSelect,
+}: {
+  league: NbaLeague;
+  teams: TeamStrength[];
+  comparisons: Map<number, SlotComparison>;
+  selected: number;
+  onSelect: (id: number) => void;
+}) {
+  return (
+    <section className="nba-panel nba-mini-panel" aria-label="Slot ranks by team">
+      <div className="nba-panel-head">
+        <h3 className="nba-panel-title">Slot ranks by team</h3>
+        <span className="nba-mini-key" aria-hidden="true">Worst ← median → Best</span>
+      </div>
+      <div className="nba-mini-grid">
+        {teams.map((t) => {
+          const team = league.teams.find((x) => x.id === t.id);
+          const players = t.players
+            .filter((p) => p.slot !== IR && comparisons.has(p.id))
+            .sort((a, b) => comparisons.get(a.id)!.overall.slot - comparisons.get(b.id)!.overall.slot);
+          return (
+            <button
+              key={t.id}
+              type="button"
+              className="nba-mini-card"
+              aria-pressed={t.id === selected}
+              title={team ? `View ${personName(team)}’s roster` : undefined}
+              onClick={() => onSelect(t.id)}
+            >
+              <span className="nba-mini-head">
+                <span className="nba-mini-name">{team ? personName(team) : `Team ${t.id}`}</span>
+                <span className="nba-mini-rank">{ordinal(t.roster.rank)}</span>
+              </span>
+              <span className="nba-mini-rows" aria-hidden="true">
+                {players.map((p) => {
+                  const place = comparisons.get(p.id)!.overall;
+                  const percentile = slotPercentile(place.rank, place.teams);
+                  const width = percentile === undefined ? 0 : Math.abs(percentile - 0.5) * 100;
+                  return (
+                    <span
+                      key={p.id}
+                      className="nba-mini-row"
+                      title={`${p.name}: ${ordinal(place.slot)} slot, ${
+                        place.rank === undefined ? 'no rival' : `${ordinal(place.rank)} of ${place.teams}`
+                      }`}
+                    >
+                      {percentile !== undefined && width > 0 && (
+                        <i
+                          className={clsx('nba-mini-fill', percentile >= 0.5 ? 'pos' : 'neg')}
+                          style={{ width: `${width}%` }}
+                        />
+                      )}
+                    </span>
+                  );
+                })}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="nba-foot nba-panel-foot">
+        Each tiny bar is a slot, best player first, IR left out. Length is the rank at that slot across the league: right
+        of center is above the median, left is below. Tap a team to open its roster.
+      </p>
+    </section>
+  );
+}
+
+function RosterCard({
+  league,
+  model,
+  team,
+  basis,
+  comparisons,
+}: {
+  league: NbaLeague;
+  model: RosterModel;
+  team: TeamStrength;
+  basis: Basis;
+  comparisons: Map<number, SlotComparison>;
+}) {
   const cats = useCategoryCells(model, basis);
-  const comparisons = useMemo(() => slotComparisons(model.teams, basis), [model, basis]);
   const hasPositions = useMemo(() => model.teams.some((t) => t.players.some((p) => p.position)), [model]);
   const [sort, onSort] = useSort<RosterSort>('value');
   const rankKey = (p: RosterPlayer): number => {
@@ -673,7 +864,7 @@ function RosterCard({ league, model, team, basis }: { league: NbaLeague; model: 
     return cats.cells.get(p.id)?.values[current] ?? -Infinity;
   };
   const groups: { label: string; players: RosterPlayer[] }[] = [
-    { label: `Projected ${model.starters}`, players: team.players.filter((p) => p.starter) },
+    { label: `Best ${model.starters}`, players: team.players.filter((p) => p.starter) },
     { label: 'Bench', players: team.players.filter((p) => !p.starter && p.slot !== IR) },
     { label: 'IR', players: team.players.filter((p) => p.slot === IR) },
   ]
@@ -691,7 +882,7 @@ function RosterCard({ league, model, team, basis }: { league: NbaLeague; model: 
           <b>{ordinal(team.roster.rank)}</b> roster · {formatPoints(team.roster.points)} pts
         </span>
         <span>
-          Starters <b>{team.starters.toFixed(1)}</b>
+          Best {model.starters} <b>{team.starters.toFixed(1)}</b>
         </span>
         <span>
           Bench <b>{team.bench.toFixed(1)}</b>
@@ -706,7 +897,7 @@ function RosterCard({ league, model, team, basis }: { league: NbaLeague; model: 
         <table className="nba-table nba-cats nba-roster-table">
           <thead>
             <tr>
-              <th className="player" scope="col" style={{ textAlign: 'left' }}>Player</th>
+              <th className="player sticky" scope="col" style={{ textAlign: 'left' }}>Player</th>
               <SortHeader label="Proj" column="proj" sort={sort} onSort={onSort} title="Rank among rostered players by rest-of-season value" />
               <SortHeader label="Season" column="season" sort={sort} onSort={onSort} title="Rank among rostered players by value so far this season" />
               <SortHeader
@@ -724,7 +915,7 @@ function RosterCard({ league, model, team, basis }: { league: NbaLeague; model: 
                 title="This roster’s best player, second-best and so on, bench included and IR left out"
               />
               {CATEGORIES.map((c, i) => (
-                <SortHeader key={c.key} label={c.label} column={i} sort={sort} onSort={onSort} className="cat" title={`Sort by ${c.label}`} />
+                <SortHeader key={c.key} label={c.label} column={i} sort={sort} onSort={onSort} className="cat" title={categorySortTitle(i)} />
               ))}
               <SortHeader label="G" column="games" sort={sort} onSort={onSort} title="NBA games played this season" />
               <th scope="col" style={{ textAlign: 'left' }}>Cost</th>
@@ -742,23 +933,18 @@ function RosterCard({ league, model, team, basis }: { league: NbaLeague; model: 
                 const pos = comparison?.position;
                 return (
                   <tr key={p.id}>
-                    <td className="player">
+                    <td className="player sticky">
                       <PlayerName name={p.name} proTeam={p.proTeam} />
-                      {p.position && (
-                        <span className="nba-roster-tag pos" title={`ESPN position: ${p.position}`}>
-                          {p.position}
-                        </span>
-                      )}
-                      <SlotTag p={p} />
+                      <SlotTag p={p} showSlot={false} />
                     </td>
                     <td className={clsx('num', { lead: basis === 'projected' })}>{p.projectedRank}</td>
                     <td className={clsx('num', { lead: basis === 'season' })}>{p.seasonRank || '—'}</td>
-                    <td className="num value">{value(p, basis).toFixed(1)}</td>
+                    <td className="num value" title={availabilityTitle(p, basis)}>{value(p, basis).toFixed(1)}</td>
                     <td
                       className="num slot"
                       title={
                         place
-                          ? `${ordinal(place.slot)} on this roster${pos ? `, ${ordinal(pos.slot)} ${GROUP_NAME[pos.group]}` : ''}`
+                          ? `${ordinal(place.slot)} slot${pos ? `, ${ordinal(pos.slot)} ${GROUP_NAME[pos.group]}${p.position ? ` (${p.position})` : ''}` : ''}`
                           : 'IR doesn’t count toward roster slots'
                       }
                     >
@@ -781,88 +967,189 @@ function RosterCard({ league, model, team, basis }: { league: NbaLeague; model: 
           ))}
         </table>
       </div>
-      <SlotStrength team={team} teams={model.teams} comparisons={comparisons} basis={basis} hasPositions={hasPositions} />
+      <SlotStrength
+        team={team}
+        teams={model.teams}
+        starters={model.starters}
+        comparisons={comparisons}
+        basis={basis}
+        hasPositions={hasPositions}
+      />
       <p className="nba-foot nba-panel-foot">
         Category cells are per game ({basis === 'projected' ? 'the blended line the projection uses' : 'this season'}),
-        shaded against every rostered player; FG% and FT% shade by their effect, so volume counts. <b>Slot</b> ranks this
-        roster by value, IR left out and the bench included. Under the table, the overview compares the starters, bench
-        and each position group with the same group on the other rosters; the detail charts compare each player with the
-        same place. Bars run from that average, and the small number is the rank against the rest of the league. All of
-        them follow the Projected/Season toggle. Injury tags come from ESPN. <b>Missed</b> counts consecutive NBA team
-        games missed. Tap a column to sort.
+        shaded against every rostered player; FG% and FT% shade and sort by their effect, so volume counts. <b>Slot</b>{' '}
+        ranks this roster by value, IR left out and the bench included. Under the table, the overview compares the best{' '}
+        {model.starters}, bench and each position group with the same group on the other rosters; the detail charts compare
+        each player with the same slot. Bars show rank, with the center as the median: the longest bar to the right is
+        1st and the longest to the left is last. All follow the Projected/Season toggle. Hover a value for games left and
+        availability. Injury tags come from ESPN. <b>Missed</b> counts consecutive NBA team games missed. Tap a column to
+        sort.
       </p>
     </>
   );
 }
 
-type PlayerSort = 'rank' | number;
+type PlayerSort = 'rank' | 'proj' | 'season' | 'value' | 'games' | number;
+type PositionFilter = 'all' | PositionGroup;
+
+const POSITION_FILTERS: { key: PositionFilter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'G', label: 'Guards' },
+  { key: 'F', label: 'Forwards' },
+  { key: 'C', label: 'Centers' },
+];
 
 function PlayersView({ league, model, basis }: { league: NbaLeague; model: RosterModel; basis: Basis }) {
   const cats = useCategoryCells(model, basis);
-  const [sort, setSort] = useState<PlayerSort>('rank');
+  const [sort, onSort] = useSort<PlayerSort>('rank');
+  const [query, setQuery] = useState('');
+  const [pos, setPos] = useState<PositionFilter>('all');
   const rows = useMemo(() => {
-    const ranked = model.players.filter((p) => rankOf(p, basis) > 0);
-    if (sort === 'rank') return ranked.sort((a, b) => rankOf(a, basis) - rankOf(b, basis));
-    const v = (p: RosterPlayer) => cats.cells.get(p.id)?.values[sort] ?? -Infinity;
-    return ranked.sort((a, b) => v(b) - v(a));
-  }, [model, basis, sort, cats]);
+    const q = query.trim().toLowerCase();
+    const key = (p: RosterPlayer): number => {
+      const current = sort.key;
+      if (current === 'rank') return -(rankOf(p, basis) || Infinity);
+      if (current === 'proj') return -p.projectedRank;
+      if (current === 'season') return p.seasonRank ? -p.seasonRank : -Infinity;
+      if (current === 'value') return value(p, basis);
+      if (current === 'games') return p.games;
+      return cats.cells.get(p.id)?.values[current] ?? -Infinity;
+    };
+    return model.players
+      .filter(
+        (p) =>
+          (!q || p.name.toLowerCase().includes(q)) &&
+          (pos === 'all' || positionGroup(p.position) === pos),
+      )
+      .sort((a, b) => (sort.desc ? 1 : -1) * (key(b) - key(a)));
+  }, [model, basis, sort, query, pos, cats]);
+  const sortLabel =
+    sort.key === 'rank'
+      ? basis === 'projected'
+        ? 'By projected value'
+        : 'By season value'
+      : sort.key === 'proj'
+        ? 'By projected rank'
+        : sort.key === 'season'
+          ? 'By season rank'
+          : sort.key === 'value'
+            ? 'By value'
+            : sort.key === 'games'
+              ? 'By games'
+              : `By ${CATEGORIES[sort.key].label}${sort.key >= 6 ? ' impact' : ''}`;
 
   return (
     <section className="nba-panel" aria-label="Rostered players">
-      <div className="nba-panel-head">
+      <div className="nba-panel-head nba-players-head">
         <h3 className="nba-panel-title">Every rostered player</h3>
         <span className="nba-faint nba-players-sorted">
-          {sort === 'rank' ? (basis === 'projected' ? 'By projected value' : 'By season value') : `By ${CATEGORIES[sort].label}`}
+          <span role="status">{rows.length} of {model.players.length} players</span> · {sortLabel}
         </span>
+      </div>
+      <div className="nba-player-filters">
+        <label className="nba-search">
+          <span className="sr-only">Search players</span>
+          <input
+            type="search"
+            name="player-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search players…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </label>
+        <div className="nba-chips" role="group" aria-label="Filter by position">
+          {POSITION_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              className="nba-chip"
+              aria-pressed={pos === f.key}
+              onClick={() => setPos(f.key)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="nba-scroll">
         <table className="nba-table nba-cats nba-roster-table">
           <thead>
             <tr>
-              <th className="rank" scope="col">
-                <button className={clsx('nba-sort', { on: sort === 'rank' })} onClick={() => setSort('rank')}>#</button>
-              </th>
-              <th className="player" scope="col" style={{ textAlign: 'left' }}>Player</th>
+              <SortHeader
+                label="#"
+                column="rank"
+                sort={sort}
+                onSort={onSort}
+                className="rank"
+                title="Order within the current sort"
+              />
+              <th className="player sticky" scope="col" style={{ textAlign: 'left' }}>Player</th>
               <th scope="col" style={{ textAlign: 'left' }}>Manager</th>
-              <th className="num" scope="col" title="Rank by rest-of-season value">Proj</th>
-              <th className="num" scope="col" title="Rank by value so far this season">Season</th>
-              <th className="num" scope="col">Value</th>
+              <SortHeader label="Proj" column="proj" sort={sort} onSort={onSort} title="Rank among rostered players by rest-of-season value" />
+              <SortHeader label="Season" column="season" sort={sort} onSort={onSort} title="Rank among rostered players by value so far this season" />
+              <SortHeader
+                label="Value"
+                column="value"
+                sort={sort}
+                onSort={onSort}
+                title={basis === 'projected' ? 'Roto points projected from here on' : 'Roto points produced so far'}
+              />
               {CATEGORIES.map((c, i) => (
-                <th key={c.key} className="cat" scope="col">
-                  <button className={clsx('nba-sort', { on: sort === i })} onClick={() => setSort(i)} title={`Sort by ${c.label}`}>
-                    {c.label}
-                  </button>
-                </th>
+                <SortHeader
+                  key={c.key}
+                  label={c.label}
+                  column={i}
+                  sort={sort}
+                  onSort={onSort}
+                  className="cat"
+                  title={categorySortTitle(i)}
+                />
               ))}
-              <th className="num" scope="col">G</th>
+              <SortHeader label="G" column="games" sort={sort} onSort={onSort} title="NBA games played this season" />
             </tr>
           </thead>
           <tbody>
-            {rows.map((p, i) => (
-              <tr key={p.id}>
-                <td className="rank">{i + 1}</td>
-                <td className="player">
-                  <PlayerName name={p.name} proTeam={p.proTeam} />
-                  <SlotTag p={p} />
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={7 + CATEGORIES.length} className="nba-faint" style={{ textAlign: 'center', padding: '18px 12px' }}>
+                  No players match these filters.
                 </td>
-                <td className="manager">
-                  <Who league={league} id={p.team} short />
-                </td>
-                <td className={clsx('num', { lead: basis === 'projected' })}>{p.projectedRank}</td>
-                <td className={clsx('num', { lead: basis === 'season' })}>{p.seasonRank || '—'}</td>
-                <td className="num value">{value(p, basis).toFixed(1)}</td>
-                <CategoryCells id={p.id} cats={cats} />
-                <td className="num nba-faint">{p.games}</td>
               </tr>
-            ))}
+            ) : (
+              rows.map((p, i) => (
+                <tr key={p.id}>
+                  <td className="rank">{i + 1}</td>
+                  <td className="player sticky">
+                    <PlayerName name={p.name} proTeam={p.proTeam} />
+                    {p.position && (
+                      <span className="nba-roster-tag pos" title={`ESPN position: ${p.position}`}>
+                        {p.position}
+                      </span>
+                    )}
+                    <SlotTag p={p} />
+                  </td>
+                  <td className="manager">
+                    <Who league={league} id={p.team} short />
+                  </td>
+                  <td className={clsx('num', { lead: basis === 'projected' })}>{p.projectedRank}</td>
+                  <td className={clsx('num', { lead: basis === 'season' })}>{p.seasonRank || '—'}</td>
+                  <td className="num value" title={availabilityTitle(p, basis)}>{value(p, basis).toFixed(1)}</td>
+                  <CategoryCells id={p.id} cats={cats} />
+                  <td className="num nba-faint">{p.games}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>
       <p className="nba-foot nba-panel-foot">
         {basis === 'projected'
           ? 'Projected value is roto points from here on: the per-game line blended with the last two seasons, times expected games remaining. Availability uses a RotoWire snapshot for up to 48 hours, then ESPN, then historical availability. Projections may lag injury news.'
-          : 'Season value is roto points produced so far, in every NBA game, rostered or not.'}{' '}
-        Values are at last season’s rates. Tap a category to sort by it.
+          : 'Season value is roto points produced so far, in every NBA game, rostered or not. Players without a game stay in the list with —.'}{' '}
+        Values are at last season’s rates. FG% and FT% sort by impact, counting volume. Hover a value for games left
+        and availability. Filter by name or position, and tap a column to sort.
       </p>
     </section>
   );

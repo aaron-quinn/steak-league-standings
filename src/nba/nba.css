@@ -666,6 +666,12 @@ tr.open .nba-injury-chev { transform: translateY(-2px) rotate(180deg); }
 .nba-spark polyline { fill: none; stroke: var(--cyan); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: 0.8; }
 .nba-spark circle { fill: var(--cyan); }
 .nba-strength-cats thead th:not(.team-cell) { min-width: 30px; }
+.nba-strength-cats td b { display: block; font-weight: 650; font-size: 13px; }
+.nba-strength-cats td small { display: block; font-size: 9.5px; color: var(--faint); }
+.nba-strength-cats tr.selected .who { color: var(--cyan); }
+.nba-strength-cats tr.selected .team-cell { box-shadow: inset 3px 0 0 var(--cyan), 8px 0 10px -8px rgb(0 0 0 / 0.7); }
+.nba-strength-cats tr.openable:hover > td { background: linear-gradient(var(--heat, transparent), var(--heat, transparent)), var(--row); }
+.nba-table tr.openable:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 @media (min-width: 960px) { .nba-rosters-grid { grid-template-columns: minmax(0, 1fr) 380px; } }
 .nba-roster-panel { margin-top: 16px; }
 .nba-roster-summary { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--dim); }
@@ -683,6 +689,20 @@ tr.open .nba-injury-chev { transform: translateY(-2px) rotate(180deg); }
 .nba-roster-table td.slot small { display: block; color: var(--faint); font-size: 10.5px; }
 .nba-roster-table th.slot { min-width: 58px; }
 .nba-roster-table td.cost { padding-right: 12px; font-size: 12.5px; color: var(--dim); }
+.nba-roster-table .player.sticky {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: linear-gradient(var(--row, transparent), var(--row, transparent)), #0f1637;
+  box-shadow: 8px 0 10px -8px rgb(0 0 0 / 0.7);
+}
+.nba-cats thead .player.sticky { z-index: 2; background: #0e1534; }
+.nba-player-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.nba-search { flex: 1 1 180px; max-width: 260px; }
+.nba-search input { width: 100%; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: rgb(5 9 26 / 0.55); font: inherit; font-size: 13px; color: var(--text); }
+.nba-search input::placeholder { color: var(--faint); }
+.nba-search input:focus-visible { outline: none; border-color: var(--cyan); box-shadow: 0 0 0 3px var(--cyan-wash); }
+.nba-players-head { flex-wrap: wrap; }
 .nba-roster-table td.manager { font-size: 13px; }
 .nba-roster-table td.manager a { color: var(--dim); text-decoration: none; }
 .nba-roster-table td.manager a:hover { color: var(--cyan); }
@@ -711,10 +731,28 @@ tr.open .nba-injury-chev { transform: translateY(-2px) rotate(180deg); }
 .nba-slot-fill { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
 .nba-slot-fill.pos { left: 50%; background: var(--cyan); opacity: 0.75; }
 .nba-slot-fill.neg { right: 50%; background: var(--bad-text); opacity: 0.7; }
-.nba-slot-delta { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; font-size: 12.5px; line-height: 1; }
-.nba-slot-delta small { display: block; font-size: 10px; font-weight: 500; line-height: 1; color: var(--faint); }
-.nba-slot-delta.nba-good { color: var(--good-text); }
-.nba-slot-delta.nba-bad { color: var(--bad-text); }
+.nba-slot-rank { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; font-size: 12.5px; line-height: 1; }
+.nba-slot-rank small { display: block; font-size: 10px; font-weight: 500; line-height: 1; color: var(--faint); }
+.nba-slot-rank.nba-good { color: var(--good-text); }
+.nba-slot-rank.nba-bad { color: var(--bad-text); }
+/* Every team's By slot shape, side by side */
+.nba-mini-panel { margin-top: 16px; }
+.nba-mini-panel .nba-panel-head { flex-wrap: wrap; }
+.nba-mini-key { font-size: 11.5px; color: var(--faint); }
+.nba-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; padding: 12px; }
+.nba-mini-card { display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgb(5 9 26 / 0.35); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 120ms, background 120ms; }
+.nba-mini-card:hover { border-color: var(--line-strong); background: rgb(5 9 26 / 0.55); }
+.nba-mini-card[aria-pressed='true'] { border-color: rgb(62 230 255 / 0.6); background: var(--cyan-wash); }
+.nba-mini-card:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.nba-mini-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.nba-mini-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 12px; }
+.nba-mini-rank { flex: none; font-size: 10px; color: var(--faint); }
+.nba-mini-rows { display: grid; gap: 2px; }
+.nba-mini-row { position: relative; display: block; height: 6px; border-radius: 2px; background: rgb(255 255 255 / 0.055); }
+.nba-mini-row::before { content: ''; position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--line-strong); }
+.nba-mini-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
+.nba-mini-fill.pos { left: 50%; background: var(--cyan); opacity: 0.8; }
+.nba-mini-fill.neg { right: 50%; background: var(--bad-text); opacity: 0.75; }
 .nba-sort { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
 .nba-sort:hover, .nba-sort.on { color: var(--cyan); }
 .nba-players-sorted { font-size: 12.5px; }
