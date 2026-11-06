@@ -32,13 +32,17 @@ function GamesBar({
   open,
   onToggle,
 }: {
-  games: TonightTeam;
+  games?: TonightTeam;
   open: boolean;
   onToggle: () => void;
 }) {
-  const { done, playing, toPlay } = games;
+  const done = games?.done ?? 0;
+  const playing = games?.playing ?? 0;
+  const toPlay = games?.toPlay ?? 0;
   const total = done + playing + toPlay;
-  const label = `Games today: ${done} done, ${playing} playing, ${toPlay} yet to play`;
+  const label = games?.players.length
+    ? `Games today: ${done} done, ${playing} playing, ${toPlay} yet to play`
+    : 'No games today';
   const state = (i: number) =>
     i < done ? 'done' : i < done + playing ? 'playing' : i < total ? 'to-play' : 'empty';
   return (
@@ -60,17 +64,6 @@ function GamesBar({
       </span>
       <span className="chev" aria-hidden="true" />
     </button>
-  );
-}
-
-// A team with no players in action today gets a compact placeholder and the
-// same dropdown cue as teams with games.
-function EmptyGamesBar() {
-  return (
-    <span className="nba-games static" title="No games today" aria-label="No games today">
-      <span className="no-games">No games</span>
-      <span className="chev" aria-hidden="true" />
-    </span>
   );
 }
 
@@ -127,7 +120,7 @@ export default function StandingsTable({
         const differs = showESPN && row.team.espn.rank !== row.rank;
         const move = moves?.get(row.team.id) ?? 0;
         const games = tonight?.get(row.team.id);
-        const canOpen = Boolean(games?.players.length);
+        const canOpen = Boolean(tonight);
         const open = canOpen && opened.has(row.team.id);
         const onLine = row.position === lineAfter;
         // Each team gets its own body, so its players can open beneath it
@@ -178,11 +171,7 @@ export default function StandingsTable({
               </td>
               {tonight && (
                 <td className="num games">
-                  {canOpen ? (
-                    <GamesBar games={games!} open={open} onToggle={() => toggle(row.team.id)} />
-                  ) : (
-                    <EmptyGamesBar />
-                  )}
+                  <GamesBar games={games} open={open} onToggle={() => toggle(row.team.id)} />
                 </td>
               )}
               {moves && (
@@ -202,7 +191,11 @@ export default function StandingsTable({
             {open && (
               <tr className={clsx('nba-box-row', { 'steak-line': onLine })}>
                 <td colSpan={3 + (moves ? 1 : 0) + (tonight ? 1 : 0)}>
-                  <TonightPlayers team={games!} />
+                  {games?.players.length ? (
+                    <TonightPlayers team={games} />
+                  ) : (
+                    <p className="nba-no-games">No games</p>
+                  )}
                 </td>
               </tr>
             )}

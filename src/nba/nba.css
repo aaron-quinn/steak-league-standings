@@ -286,22 +286,20 @@
    so a longer bar is more games */
 /* Never shrink the bar or the chevron: Safari squeezes flex items in a tight
    table cell, which let the segments spill under the chevron */
-.nba-games .bar { --seg: 8px; flex: none; display: flex; gap: 2px; min-width: calc(9 * var(--seg) + 8 * 2px); height: 8px; }
-.nba-games .bar > span { flex: 0 0 var(--seg); border-radius: 2px; transition: background 300ms, box-shadow 300ms; }
+.nba-games .bar { --seg: 8px; flex: none; display: flex; gap: 2px; min-width: calc(9 * var(--seg) + 8 * 2px); height: var(--seg); }
+.nba-games .bar > span { flex: 0 0 var(--seg); width: var(--seg); height: var(--seg); border-radius: 2px; transition: background 300ms, box-shadow 300ms; }
 /* Lineup slots with no game today: neutral, so the zone colour marks games */
 .nba-games .bar .empty { background: rgb(140 160 255 / 0.07); }
-.nba-games .bar .to-play { background: color-mix(in srgb, var(--zone) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zone) 55%, transparent); }
-.nba-games .bar .done { background: color-mix(in srgb, var(--zone) 50%, transparent); }
+.nba-games .bar .to-play { background: color-mix(in srgb, var(--zone) 55%, transparent); }
+.nba-games .bar .done { background: color-mix(in srgb, var(--zone) 75%, transparent); }
 .nba-games .bar .playing { background: var(--zone); box-shadow: 0 0 6px color-mix(in srgb, var(--zone) 70%, transparent); animation: nba-pulse 1.6s ease-in-out infinite; }
-.nba-games .bar.over .done { background: color-mix(in srgb, var(--zone) 35%, transparent); }
-.nba-games .no-games { color: var(--faint); font-size: 11px; white-space: nowrap; }
+.nba-games .bar.over .done { background: color-mix(in srgb, var(--zone) 60%, transparent); }
 .nba-games .chev { flex: none; width: 0; height: 0; border: 4px solid transparent; border-top-color: currentColor; opacity: 0.7; transform: translateY(2px); transition: transform 140ms ease-out; }
 tr.open .nba-games .chev { transform: translateY(-2px) rotate(180deg); }
-.nba-games.static { cursor: default; }
-.nba-games.static:hover { background: none; }
 @media (prefers-reduced-motion: reduce) { .nba-games .bar .playing { animation: none; } }
-@media (max-width: 520px) { .nba-games { gap: 5px; } .nba-games .bar { --seg: 6px; height: 8px; } }
+@media (max-width: 520px) { .nba-games { gap: 5px; } .nba-games .bar { --seg: 6px; } }
 .nba-table tr.nba-box-row > td { height: auto; padding: 0 0 10px; background: rgb(5 9 26 / 0.4); white-space: normal; }
+.nba-no-games { margin: 0; padding: 12px; color: var(--dim); font-size: 13.5px; }
 
 /* A team's box score for the day */
 /* width 0 + min-width 100% keeps the box from widening the standings table;
