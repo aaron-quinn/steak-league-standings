@@ -63,17 +63,12 @@ function GamesBar({
   );
 }
 
-// A team with no players in action today still gets its nine placeholder
-// slots, so every row carries a bar. Nothing to open, so it isn't a button,
-// and the chevron only holds its space to keep the bars lined up.
+// A team with no players in action today gets a compact placeholder and the
+// same dropdown cue as teams with games.
 function EmptyGamesBar() {
   return (
     <span className="nba-games static" title="No games today" aria-label="No games today">
-      <span className="bar" aria-hidden="true">
-        {Array.from({ length: SLOTS }, (_, i) => (
-          <span key={i} className="empty" />
-        ))}
-      </span>
+      <span className="no-games">No games</span>
       <span className="chev" aria-hidden="true" />
     </span>
   );
