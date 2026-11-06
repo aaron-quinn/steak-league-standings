@@ -63,6 +63,22 @@ function GamesBar({
   );
 }
 
+// A team with no players in action today still gets its nine placeholder
+// slots, so every row carries a bar. Nothing to open, so it isn't a button,
+// and the chevron only holds its space to keep the bars lined up.
+function EmptyGamesBar() {
+  return (
+    <span className="nba-games static" title="No games today" aria-label="No games today">
+      <span className="bar" aria-hidden="true">
+        {Array.from({ length: SLOTS }, (_, i) => (
+          <span key={i} className="empty" />
+        ))}
+      </span>
+      <span className="chev" aria-hidden="true" />
+    </span>
+  );
+}
+
 export default function StandingsTable({
   rows,
   showESPN = false,
@@ -167,8 +183,10 @@ export default function StandingsTable({
               </td>
               {tonight && (
                 <td className="num games">
-                  {canOpen && (
+                  {canOpen ? (
                     <GamesBar games={games!} open={open} onToggle={() => toggle(row.team.id)} />
+                  ) : (
+                    <EmptyGamesBar />
                   )}
                 </td>
               )}
