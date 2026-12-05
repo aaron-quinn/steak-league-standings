@@ -607,8 +607,20 @@ function SeasonView({
                   are ones where the player was already out when the week’s lineup locked; the
                   rest were mid-week surprises.
                 </>
+              )}{' '}
+              <b>Injury stashes</b>, players already out on their NBA team’s opening night, don’t
+              count until their first game back: the team drafted them knowing it
+              {summary.stashes.length > 0 && (
+                <>
+                  {' '}
+                  (
+                  {summary.stashes
+                    .map((s) => `${nameOf(s.player)} ${s.games} ${s.games === 1 ? 'game' : 'games'}`)
+                    .join(', ')}
+                  )
+                </>
               )}
-              {live && ' Today’s games count from tomorrow.'}
+              .{live && ' Today’s games count from tomorrow.'}
             </p>
           </section>
 

@@ -52,6 +52,10 @@ export interface InjuryData {
   // seasons, pulled toward the league's usual share by how little of them
   // there is
   rates: Record<string, number>;
+  // Injury stashes: player → first day of an absence already running at his
+  // NBA team's first game, so he was out (or known to be) at the draft. Those
+  // games aren't a loss the team suffered: it drafted him out.
+  stashes?: Record<string, number>;
 }
 
 export interface InjuryInput {
@@ -109,6 +113,12 @@ export function buildInjuryData({ days, schedule, through, names, proTeams, prio
   const playing = teamsByDay(schedule);
   const teamOn = nbaTeamOnDay(sorted);
   const proTeam = (id: number, d: InjuryDay) => d.playedFor?.[id] ?? teamOn(id, d.day) ?? proTeams[id];
+  // Each NBA team's first game of the season
+  const opening = new Map<number, number>();
+  for (const day of [...playing.keys()].sort((a, b) => a - b)) {
+    for (const pro of playing.get(day) ?? []) if (!opening.has(pro)) opening.set(pro, day);
+  }
+  const stashes: Record<string, number> = {};
 
   const starts = new Map<string, number>();
   const playedCount = new Map<string, number>();
@@ -162,6 +172,7 @@ export function buildInjuryData({ days, schedule, through, names, proTeams, prio
           close(id);
           continue;
         }
+        if (!open.has(id) && pro !== undefined && d.day <= (opening.get(pro) ?? 0)) stashes[id] = d.day;
         const spell = open.get(id) ?? { start: d.day, games: [] };
         spell.games.push([Number(team), d.day, slot ?? BENCH]);
         open.set(id, spell);
@@ -225,6 +236,7 @@ export function buildInjuryData({ days, schedule, through, names, proTeams, prio
     misses,
     lines: out,
     rates: missRates(playersSeen, names, priors),
+    stashes,
   };
 }
 
@@ -336,6 +348,9 @@ export interface InjurySummary {
   players: PlayerInjury[];
   absences: Absence[];
   weeks: LineupWeek[];
+  // Injury stashes left out: games each missed in the active scope before
+  // his first game back
+  stashes: { team: number; player: number; games: number }[];
   scope: AbsenceScope;
   multiOnly: boolean;
 }
@@ -468,6 +483,7 @@ export function summarizeInjuries(
   const healthy = new Map(league.teams.map((t) => [t.id, [...t.totals]]));
   const absences = new Map<string, PlayerAbsence>();
   const weekPlayerMap = new Map<string, WeekPlayerLoss>();
+  const stashes = new Map<string, { team: number; player: number; games: number }>();
 
   for (const [teamID, id, day, start, length, kind = 0] of data.misses) {
     if (multiOnly && length < 2) continue;
@@ -475,6 +491,13 @@ export function summarizeInjuries(
     const team = teams.get(teamID);
     if (!team) continue;
     const key = `${teamID}:${id}`;
+    // Already out at the draft: the team drafted him knowing it
+    if (data.stashes?.[id] === start) {
+      const s = stashes.get(key) ?? { team: teamID, player: id, games: 0 };
+      s.games++;
+      stashes.set(key, s);
+      continue;
+    }
     const existing = byTeamPlayer.get(key);
     // Skip pure unplayed $0–$4 stashes who never played or started a game for this team
     if (!existing && (draftPrice.get(key) ?? 0) < MIN_STASH_PRICE) continue;
@@ -627,6 +650,7 @@ export function summarizeInjuries(
     players: [...byTeamPlayer.values()].filter((p) => p.lost > 0).sort((a, b) => b.points - a.points || b.lost - a.lost),
     absences: [...absences.values()].sort((a, b) => b.points - a.points || b.lost - a.lost),
     weeks,
+    stashes: [...stashes.values()].sort((a, b) => b.games - a.games),
     scope,
     multiOnly,
   };

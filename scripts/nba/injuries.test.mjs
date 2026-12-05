@@ -109,3 +109,31 @@ test('whole-roster scope counts starter and IR/bench absences while excluding un
   assert.equal(t1Lineup.lineup, 1);
   assert.equal(t1Lineup.sidelined, 0);
 });
+
+test('leaves out injury stashes until their first game back', () => {
+  // 101: $45 star out from opening night, back on day 8, then misses day 10
+  // 201: plays day 1, then misses day 3 (a loss, not a stash)
+  const days = [
+    { day: 1, rosters: { 1: [101], 2: [201] }, slots: { 101: 13, 201: 0 }, players: [[2, 201, 0, 1, ...roleLine]] },
+    { day: 3, rosters: { 1: [101], 2: [201] }, slots: { 101: 13, 201: 0 }, players: [] },
+    { day: 8, rosters: { 1: [101], 2: [201] }, slots: { 101: 0, 201: 0 }, players: [[1, 101, 0, 1, ...starLine], [2, 201, 0, 1, ...roleLine]] },
+    { day: 10, rosters: { 1: [101], 2: [201] }, slots: { 101: 0, 201: 0 }, players: [[2, 201, 0, 1, ...roleLine]] },
+  ];
+  const data = buildInjuryData({
+    days,
+    schedule: { 1: [1, 3, 8, 10] },
+    through: 14,
+    names: { 101: 'Star One', 201: 'Role Two' },
+    proTeams: { 101: 1, 201: 1 },
+    priors: [],
+  });
+  assert.deepEqual(data.stashes, { 101: 1 });
+
+  const summary = summarizeInjuries(data, baseLeague, { scope: 'roster' });
+  const star = summary.teams.find((t) => t.id === 1).players[0];
+  assert.equal(star.player, 101);
+  assert.equal(star.lost, 1);
+  assert.equal(star.lineup, 1);
+  assert.deepEqual(summary.stashes, [{ team: 1, player: 101, games: 2 }]);
+  assert.equal(summary.teams.find((t) => t.id === 2).lost, 1);
+});
