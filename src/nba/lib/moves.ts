@@ -138,10 +138,15 @@ type Move = [number, number, number];
 
 // ESPN's accepted trades don't list their players, so read trades off the
 // rosters: players who went straight from one team to another overnight,
-// without a waiver or free-agent add, close to an accepted trade
+// without a waiver or free-agent add, close to an accepted trade. A trade
+// only moves the players at the next weekly lineup lock, up to a week after
+// it was accepted, so the accepted trade can be that far back.
+const TRADE_DELAY_DAYS = 10;
 export function inferTrades(days: NbaDay[]): { day: number; at: number; moves: Move[] }[] {
   const accepted = days.flatMap((d) =>
-    (d.tx as Transaction[]).filter((t) => t.type === 'TRADE').map((t) => ({ day: d.day, at: t.at })),
+    (d.tx as Transaction[])
+      .filter((t) => t.type === 'TRADE')
+      .map((t) => ({ day: d.day, at: t.at, team: t.team, used: false })),
   );
   const trades: { day: number; at: number; moves: Move[] }[] = [];
   let teamOf = new Map<number, number>();
@@ -162,15 +167,23 @@ export function inferTrades(days: NbaDay[]): { day: number; at: number; moves: M
       if (from !== undefined && from !== to && !added.has(`${to}:${pid}`)) moves.push([pid, from, to]);
     }
     if (moves.length && teamOf.size) {
-      const accept = accepted.find((a) => a.day >= lastRosterDay - 1 && a.day <= d.day);
+      const from = Math.min(lastRosterDay - 1, d.day - TRADE_DELAY_DAYS);
+      const near = accepted.filter((a) => a.day >= from && a.day <= d.day);
       // One trade per pair of teams
       const pairs = new Map<string, Move[]>();
       for (const m of moves) {
         const key = [m[1], m[2]].sort().join('-');
         pairs.set(key, [...(pairs.get(key) ?? []), m]);
       }
-      if (accept) {
-        for (const group of pairs.values()) trades.push({ day: d.day, at: accept.at, moves: group });
+      for (const group of pairs.values()) {
+        if (!near.length) break;
+        const teams = new Set(group.flatMap(([, f, t]) => [f, t]));
+        // Each pair's own accepted trade: one not yet matched, made by one of
+        // its teams, the latest first
+        const open = near.filter((a) => !a.used).reverse();
+        const accept = open.find((a) => teams.has(a.team)) ?? open[0] ?? near[0];
+        accept.used = true;
+        trades.push({ day: d.day, at: accept.at, moves: group });
       }
     }
     teamOf = now;
