@@ -23,7 +23,7 @@ export default function MatchupView({}: MatchupViewProps) {
   const matchupsAPIURL = `/live-matchups/${year}`;
 
   const {
-    data: matchups,
+    data: liveMatchups,
     isError,
     isFetching,
     isPlaceholderData,
@@ -36,10 +36,23 @@ export default function MatchupView({}: MatchupViewProps) {
       liveRefetchInterval(query.state.data?.flat() ?? []),
   });
 
-  const { data: weekData } = useQuery({
+  const { data: weekData, isError: weekError } = useQuery({
     queryKey: ['week', year],
     queryFn: () => getWeek(year),
   });
+
+  // Until the new week kicks off MFL still serves the last one, which the
+  // standings already count, so only show matchups for the current week.
+  // Without the week to compare against, show what MFL has.
+  const matchups = useMemo(() => {
+    if (!liveMatchups || weekError) return liveMatchups;
+    if (!weekData) return undefined;
+    return liveMatchups.filter((matchup) =>
+      matchup.every((team) => team.week === weekData.week),
+    );
+  }, [liveMatchups, weekData, weekError]);
+  const waitingForWeek =
+    !!liveMatchups?.length && matchups?.length === 0 && !!weekData;
 
   // Same query as the Official view, so the cache is shared between pages
   const { data: officialStandings } = useQuery({
@@ -85,7 +98,7 @@ export default function MatchupView({}: MatchupViewProps) {
     return teams;
   }, [year, officialStandings]);
 
-  if (isError && !matchups) {
+  if (isError && !liveMatchups) {
     return (
       <ErrorScreen
         title="Matchups Unavailable"
@@ -129,7 +142,14 @@ export default function MatchupView({}: MatchupViewProps) {
         aria-busy={showingPreviousMatchups}
       >
         {!hasMatchups ? (
-          <MatchupsPlaceholder />
+          waitingForWeek ? (
+            <MatchupsPlaceholder
+              title={`Week ${weekData.week} Is Up Next`}
+              message={`Week ${weekData.week} matchups appear here once MFL starts the week, by kickoff at the latest.`}
+            />
+          ) : (
+            <MatchupsPlaceholder />
+          )
         ) : (
           <>
             {/* All Possible Matchups */}
