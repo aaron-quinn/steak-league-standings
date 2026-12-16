@@ -67,6 +67,13 @@ export default async function standingsYear(c) {
       week,
     } = liveResult;
 
+    // Between the last game of a week and MFL moving on to the next, MFL's
+    // live scoring still serves the finished week, which the standings
+    // already count. Leave its scores off, as before the next week's kickoff.
+    if (Number(latestResultWeek) >= week) {
+      continue;
+    }
+
     Object.entries(teamList).map((team) => {
       const [teamID, teamData] = team;
 
@@ -80,12 +87,9 @@ export default async function standingsYear(c) {
       }
 
       teamList[teamID] = teamData;
-      teamList[teamID].points =
-        latestResultWeek == week
-          ? Number(teamData.points)
-          : Number(teamData.points) + Number(liveData.score);
       teamList[teamID].points = (
-        Math.round(teamList[teamID].points * 100) / 100
+        Math.round((Number(teamData.points) + Number(liveData.score)) * 100) /
+        100
       ).toFixed(2);
 
       teamList[teamID].weeklyScore = Number(liveData.score);
@@ -136,7 +140,9 @@ export default async function standingsYear(c) {
   // Round points for each team in standings
   Object.values(teamList).forEach((team) => {
     team.points = Math.round(team.points * 100) / 100;
-    team.weeklyScore = Math.round(team.weeklyScore * 100) / 100;
+    if (team.weeklyScore !== undefined) {
+      team.weeklyScore = Math.round(team.weeklyScore * 100) / 100;
+    }
   });
 
   return c.json(sortTeamList(teamList, 'points'));
