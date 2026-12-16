@@ -17,8 +17,19 @@ export default async function getStandings({ season, leagueID, prefix = '' }) {
       weeklyResultsResponse.allWeeklyResults.weeklyResults,
     );
 
+    // The latest week that has a score. MFL also lists weeks still to come
+    // without scores (from week 15 it lists every week to 18), so the last
+    // entry is not necessarily a week that has been played.
+    const hasScore = (team) => team.score !== undefined && team.score !== '';
     const latestResultWeek =
-      weeklyResults[weeklyResults.length - 1]?.week || '1';
+      weeklyResults.findLast((weeklyResult) =>
+        [
+          ...asList(weeklyResult.matchup).flatMap((matchup) =>
+            asList(matchup.franchise),
+          ),
+          ...asList(weeklyResult.franchise),
+        ].some(hasScore),
+      )?.week || '0';
 
     const standings = {};
     weeklyResults.forEach((weeklyResult) => {

@@ -80,8 +80,9 @@ export default async function standingsYear(c) {
       }
 
       teamList[teamID] = teamData;
+      // Standings already hold the live week's score once MFL has posted it
       teamList[teamID].points =
-        latestResultWeek == week
+        Number(latestResultWeek) >= week
           ? Number(teamData.points)
           : Number(teamData.points) + Number(liveData.score);
       teamList[teamID].points = (
