@@ -9,7 +9,7 @@
     "nba:injuries": "esbuild scripts/nba/build-injuries.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/build-injuries.mjs && node node_modules/.cache/build-injuries.mjs",
     "preview": "vite preview --port 4173",
     "lint": "eslint . --ext .ts,.tsx --fix",
-    "deploy": "npm run build && wrangler deploy",
+    "deploy": "npm test && npm run build && wrangler deploy",
     "test": "node --test worker/*.test.js worker/*/*.test.js scripts/*.test.mjs scripts/*/*.test.mjs"
   },
   "engines": {

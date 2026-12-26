@@ -30,6 +30,7 @@ import {
   compactPlayers,
   compactProjections,
   compactSchedule,
+  easternDate,
 } from './espn.js';
 
 export const CHUNK_DAYS = 7;
@@ -47,10 +48,7 @@ const TIP_OFF_LEAD_MS = 10 * 60 * 1000;
 
 // The NBA night it is in Eastern time. Games end before 6am and start after
 // it, so a game running past midnight still belongs to the night it started.
-const nbaNight = (now) =>
-  new Date(now - 6 * 60 * 60 * 1000).toLocaleDateString('en-CA', {
-    timeZone: 'America/New_York',
-  });
+const nbaNight = (now) => easternDate(now - 6 * 60 * 60 * 1000);
 
 // How long ESPN's live fantasy data can be cached right now: a minute while a
 // game is on or about to start, longer when nothing is happening. Usually the

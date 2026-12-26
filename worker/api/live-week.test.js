@@ -1,6 +1,6 @@
 // Drives the football routes as the Worker serves them, with MFL stubbed, to
 // check that they agree on which week it is.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
@@ -36,6 +36,12 @@ const folder = mkdtempSync(join(tmpdir(), 'steak-live-week-'));
 after(() => rmSync(folder, { recursive: true }));
 const bundle = join(folder, 'routes.mjs');
 writeFileSync(bundle, outputFiles[0].contents);
+
+const drafted = Object.values(
+  JSON.parse(
+    readFileSync(new URL('../data/draft/2026.json', import.meta.url), 'utf8'),
+  ),
+).flatMap((picks) => picks.map((pick) => pick.player));
 
 // Workers' edge cache, always empty
 const emptyCache = { match: async () => undefined, put: async () => {} };
@@ -79,7 +85,21 @@ async function site({ played, live, resultsDown = false }) {
     players: { players: { player: [] } },
   };
   globalThis.fetch = async (url) => {
-    const type = new URL(url).searchParams.get('TYPE');
+    const params = new URL(url).searchParams;
+    const type = params.get('TYPE');
+    // Everyone drafted scores 10 a week, 20 so far in the week in progress
+    if (type === 'playerScores') {
+      const sofar = played * 10 + (live > played ? 20 : 0);
+      // MFL answers a week past the last with the last one
+      const asked = Math.min(Number(params.get('W')), 18);
+      const score =
+        params.get('W') === 'YTD' ? sofar : asked <= played ? 10 : 20;
+      return Response.json({
+        playerScores: {
+          playerScore: drafted.map((id) => ({ id, score: String(score) })),
+        },
+      });
+    }
     if (resultsDown && type === 'weeklyResults') {
       return new Response('', { status: 429 });
     }
@@ -122,6 +142,18 @@ test('the week does not run past the last one of the season', async () => {
   const ask = await site({ played: 18, live: 18 });
   assert.deepEqual((await ask('week')).body, { week: 18, latestPlayed: 18 });
 });
+
+for (const [when, played, live] of [
+  ['midweek', 15, 16],
+  ['once the season is over', 18, 18],
+]) {
+  test(`draft picks are worth their finished weeks ${when}`, async () => {
+    const ask = await site({ played, live });
+    const { body } = await ask('draft');
+    assert.equal(body.week, played);
+    assert.equal(body.leagues[0].picks[0].points, played * 10);
+  });
+}
 
 test('before the first kickoff it is week 1, with none played', async () => {
   const ask = await site({ played: 0 });

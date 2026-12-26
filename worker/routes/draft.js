@@ -2,6 +2,7 @@ import { getAllPlayers } from '../api/players.js';
 import getPlayerScores from '../api/player-scores.js';
 import getDefaults, { leaguesFor } from '../utils/get-defaults.js';
 import valueDraft from '../utils/draft-value.js';
+import { lastWeekOf } from '../utils/season-cache.js';
 import { loadWeeks } from './weekly-scores.js';
 import draft2026 from '../data/draft/2026.json';
 
@@ -48,7 +49,10 @@ export default async function draftYear(c) {
     [players, seasons, inProgress] = await Promise.all([
       getAllPlayers({ season }),
       scores('YTD'),
-      scores(week + 1),
+      // Asked for a week past the last, MFL would send the last one again
+      week < lastWeekOf(season)
+        ? scores(week + 1)
+        : leagues.map(() => new Map()),
     ]);
   } catch (error) {
     console.error(`Unable to load ${season} draft values`, error);

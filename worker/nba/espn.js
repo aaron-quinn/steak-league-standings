@@ -12,6 +12,14 @@ export const LEAGUE_VIEWS =
   'view=mTeam&view=mSettings&view=mStatus&view=mDraftDetail&view=mStandings';
 
 const statLine = (stats) => STAT_IDS.map((id) => stats?.[id] ?? 0);
+
+// The date in Eastern time, as 2026-12-25. Creating a formatter costs far more
+// than using one, and toLocaleDateString creates one on every call.
+const easternFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
+});
+export const easternDate = (time) => easternFormat.format(new Date(time));
+
 const counts = (slot) => slot !== BENCH && slot !== IR;
 
 // {
@@ -292,7 +300,7 @@ export function compactGameLog(json) {
     // 3PM-3PA splits into two; the stat line only counts makes
     line.splice(4, 1);
     games.push([
-      new Date(event.gameDate).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }),
+      easternDate(event.gameDate),
       event.team?.abbreviation ?? '',
       event.atVs ?? '',
       event.opponent?.abbreviation ?? '',

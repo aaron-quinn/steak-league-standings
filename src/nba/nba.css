@@ -139,7 +139,7 @@
 @keyframes nba-spin { to { transform: rotate(360deg); } }
 
 /* ---------------------------------------------------------------- tables */
-.nba-scroll { overflow-x: auto; scrollbar-width: none; }
+.nba-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .nba-scroll::-webkit-scrollbar { display: none; }
 .nba-table { width: 100%; border-collapse: separate; border-spacing: 0; font-stretch: 90%; font-size: 14.5px; }
 .nba-table th, .nba-table td { padding: 0 6px; height: 40px; white-space: nowrap; border-bottom: 1px solid var(--line); }
@@ -304,7 +304,7 @@ tr.open .nba-games .chev { transform: translateY(-2px) rotate(180deg); }
 /* A team's box score for the day */
 /* width 0 + min-width 100% keeps the box from widening the standings table;
    on a narrow screen it scrolls sideways inside its row instead */
-.nba-box { width: 0; min-width: 100%; overflow-x: auto; }
+.nba-box { width: 0; min-width: 100%; overflow-x: auto; overflow-y: hidden; }
 .nba-box table { width: 100%; border-collapse: collapse; font-stretch: 90%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .nba-box table th, .nba-box table td { height: auto; padding: 6px 7px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 .nba-table .nba-box th, .nba-table .nba-box td { background: none; }
@@ -593,7 +593,7 @@ a.who:hover { color: var(--cyan); }
 .nba-confidence .nba-bar { width: 56px; height: 4px; }
 .nba-confidence b { font-weight: 700; color: var(--text); }
 .nba-player-note { padding: 0 18px 14px; font-size: 13px; }
-.nba-player-log { overflow-x: auto; padding: 4px 18px 18px; }
+.nba-player-log { overflow-x: auto; overflow-y: hidden; padding: 4px 18px 18px; }
 .nba-player-log table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
 .nba-player-log th, .nba-player-log td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .nba-player-log thead th { font-weight: 650; font-stretch: 80%; font-size: 11px; letter-spacing: 0.08em; color: var(--faint); border-bottom-color: var(--line-strong); }
