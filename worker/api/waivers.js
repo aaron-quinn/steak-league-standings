@@ -1,12 +1,10 @@
 import getData from './get-data.js';
+import { asList } from '../utils/mfl-weeks.js';
 import { seasonDataSeconds } from '../utils/season-cache.js';
 import { parseRosterMoves } from '../utils/roster-moves.js';
 
 // Settings and the NFL schedule change rarely mid-season
 const SETTINGS_CACHE_SECONDS = 60 * 60 * 12;
-
-// MFL returns a single object rather than a one-item array
-const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 
 // A league's roster moves for the season, oldest first: every pickup (a won
 // blind bid or a free agent signing) and every player who left a team by being

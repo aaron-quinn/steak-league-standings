@@ -1,3 +1,5 @@
+import { lastWeekOf } from './season-cache.js';
+
 // Finished seasons' MFL exports are saved in public/mfl (by
 // scripts/archive-mfl.mjs) and served as static assets, so past seasons never
 // wait on MFL or count against its rate limit. This names each export's file.
@@ -28,9 +30,6 @@ export function requestedPlayers(url) {
   const ids = new URLSearchParams(url.split('?')[1]).get(PLAYERS_PARAM);
   return ids ? new Set(ids.split(',')) : null;
 }
-
-// The NFL added a week 18 in 2021. MFL answers a later week with the last one.
-const lastWeekOf = (season) => (Number(season) >= 2021 ? 18 : 17);
 
 // Every export the site reads for a finished season
 export function seasonExports(season, leagueIDs) {

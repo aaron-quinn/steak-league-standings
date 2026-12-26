@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 interface Props {
-  // The week in progress, as reported by the /week endpoint
+  // The week in progress, or for official standings the latest finished one
   week?: number;
   // Official standings only cover completed weeks
   official?: boolean;
@@ -40,9 +40,7 @@ export default function HeaderStatus({
 
   const weekLabel = week
     ? official
-      ? week > 1
-        ? `Through week ${week - 1}`
-        : null
+      ? `Through week ${week}`
       : `Week ${week}`
     : null;
   const showUpdated = !official && Boolean(updatedAt);

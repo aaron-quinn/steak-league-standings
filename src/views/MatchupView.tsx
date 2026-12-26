@@ -22,8 +22,9 @@ export default function MatchupView({}: MatchupViewProps) {
 
   const matchupsAPIURL = `/live-matchups/${year}`;
 
+  // Only ever the week in progress: the API leaves out a finished one
   const {
-    data: liveMatchups,
+    data: matchups,
     isError,
     isFetching,
     isPlaceholderData,
@@ -41,18 +42,9 @@ export default function MatchupView({}: MatchupViewProps) {
     queryFn: () => getWeek(year),
   });
 
-  // Until the new week kicks off MFL still serves the last one, which the
-  // standings already count, so only show matchups for the current week.
-  // Without the week to compare against, show what MFL has.
-  const matchups = useMemo(() => {
-    if (!liveMatchups || weekError) return liveMatchups;
-    if (!weekData) return undefined;
-    return liveMatchups.filter((matchup) =>
-      matchup.every((team) => team.week === weekData.week),
-    );
-  }, [liveMatchups, weekData, weekError]);
-  const waitingForWeek =
-    !!liveMatchups?.length && matchups?.length === 0 && !!weekData;
+  // The week the scores on screen belong to, if there are any
+  const week = matchups?.[0]?.[0]?.week ?? weekData?.week;
+  const latestPlayed = weekData?.latestPlayed ?? 0;
 
   // Same query as the Official view, so the cache is shared between pages
   const { data: officialStandings } = useQuery({
@@ -98,7 +90,7 @@ export default function MatchupView({}: MatchupViewProps) {
     return teams;
   }, [year, officialStandings]);
 
-  if (isError && !liveMatchups) {
+  if (isError && !matchups) {
     return (
       <ErrorScreen
         title="Matchups Unavailable"
@@ -107,7 +99,8 @@ export default function MatchupView({}: MatchupViewProps) {
     );
   }
 
-  if (!matchups) {
+  // With no matchups, the week decides what to say about it
+  if (!matchups || (matchups.length === 0 && !weekData && !weekError)) {
     return (
       <PageShell>
         <MatchupsSkeleton />
@@ -123,7 +116,7 @@ export default function MatchupView({}: MatchupViewProps) {
     <PageShell
       status={
         <HeaderStatus
-          week={weekData?.week}
+          week={week}
           updatedAt={showingPreviousMatchups ? undefined : dataUpdatedAt}
           inProgress={matchups.some((matchup) =>
             matchup.some((team) => team.inProgress > 0),
@@ -142,11 +135,18 @@ export default function MatchupView({}: MatchupViewProps) {
         aria-busy={showingPreviousMatchups}
       >
         {!hasMatchups ? (
-          waitingForWeek ? (
-            <MatchupsPlaceholder
-              title={`Week ${weekData.week} Is Up Next`}
-              message={`Week ${weekData.week} matchups appear here once MFL starts the week, by kickoff at the latest.`}
-            />
+          latestPlayed > 0 && week ? (
+            week > latestPlayed ? (
+              <MatchupsPlaceholder
+                title={`Week ${week} Is Up Next`}
+                message={`Week ${week} matchups appear here once MFL starts the week, by kickoff at the latest.`}
+              />
+            ) : (
+              <MatchupsPlaceholder
+                title="That’s a Wrap"
+                message="The season is over. Live matchups return with next season’s first games."
+              />
+            )
           ) : (
             <MatchupsPlaceholder />
           )
@@ -155,7 +155,7 @@ export default function MatchupView({}: MatchupViewProps) {
             {/* All Possible Matchups */}
             <div>
               <SectionLabel tone="green">
-                {weekData?.week ? `Week ${weekData.week}` : 'Scoreboard'}
+                {week ? `Week ${week}` : 'Scoreboard'}
               </SectionLabel>
               <MatchupTeams
                 matchups={matchups}

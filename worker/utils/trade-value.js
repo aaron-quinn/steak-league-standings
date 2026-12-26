@@ -1,4 +1,5 @@
-const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
+import { asList } from './mfl-weeks.js';
+
 const ids = (value = '') => value.split(',').filter(Boolean);
 const round = (n) => Math.round(n * 100) / 100;
 

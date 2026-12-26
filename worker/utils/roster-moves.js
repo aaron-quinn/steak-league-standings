@@ -1,4 +1,5 @@
-const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
+import { asList } from './mfl-weeks.js';
+
 const idList = (value = '') => value.split(',').filter(Boolean);
 
 export function parseRosterMoves(transactions, prefix) {

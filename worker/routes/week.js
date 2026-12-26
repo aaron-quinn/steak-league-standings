@@ -1,7 +1,11 @@
 import getLiveScores from '../api/live-scores.js';
-import getStandings from '../api/standings.js';
+import { getResultWeeks } from '../api/weekly-results.js';
 import getDefaults from '../utils/get-defaults.js';
+import { latestPlayedWeek } from '../utils/mfl-weeks.js';
+import { lastWeekOf } from '../utils/season-cache.js';
 
+// The week being played or up next (the season's last week once it is over),
+// and the latest finished one, which the official standings count through
 export default async function getWeek(c) {
   const { season: defaultSeason, leagues } = getDefaults();
   const season = c.req.param('year') || defaultSeason;
@@ -20,32 +24,22 @@ export default async function getWeek(c) {
     );
   };
 
-  // Get standings to calculate week based on games played
-  const { standings, error: standingsError } = await getStandings({
-    season,
-    leagueID: league.id,
-    prefix: league.name,
-  });
-
-  // A failed request must not look like a season that has not started yet,
-  // or a rate limited call would report week 1 mid-season.
-  if (standingsError || !standings) {
-    return unavailable(standingsError);
+  let latestPlayed;
+  try {
+    latestPlayed = latestPlayedWeek(
+      await getResultWeeks({ season, leagueID: league.id }),
+    );
+  } catch (error) {
+    // A failed request must not look like a season that has not started yet,
+    // or a rate limited call would report week 1 mid-season.
+    return unavailable(error);
   }
 
-  // Calculate week as the max games played (wins + losses + ties) across all teams
-  let maxGamesPlayed = 0;
-  Object.values(standings).forEach((team) => {
-    const gamesPlayed =
-      (team.wins || 0) + (team.losses || 0) + (team.ties || 0);
-    if (gamesPlayed > maxGamesPlayed) {
-      maxGamesPlayed = gamesPlayed;
-    }
-  });
-
-  // If we have games played data, use that as the week
-  if (maxGamesPlayed > 0) {
-    return c.json({ week: maxGamesPlayed + 1 }); // Next week is current week
+  if (latestPlayed > 0) {
+    return c.json({
+      week: Math.min(latestPlayed + 1, lastWeekOf(season)),
+      latestPlayed,
+    });
   }
 
   // Otherwise fall back to MFL's week
@@ -65,5 +59,8 @@ export default async function getWeek(c) {
 
   // No results and no live scoring means the season has not started yet,
   // so the upcoming week is week 1.
-  return c.json({ week: liveUnavailable ? 1 : Number(liveWeek) || 1 });
+  return c.json({
+    week: liveUnavailable ? 1 : Number(liveWeek) || 1,
+    latestPlayed,
+  });
 }

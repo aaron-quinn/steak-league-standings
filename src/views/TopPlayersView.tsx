@@ -10,7 +10,6 @@ import FollowSelect from '@/components/fun/FollowSelect';
 import PositionBadge from '@/components/fun/PositionBadge';
 import PositionFilters from '@/components/fun/PositionFilters';
 import { getWeeklyScores, getWeekPlayers } from '@/api/fun';
-import { getWeek } from '@/api';
 import { getMatchups } from '@/api/matchups';
 import { liveRefetchInterval } from '@/utils/live-refetch';
 import { useStandingsStore } from '@/stores/standings';
@@ -42,10 +41,6 @@ export default function TopPlayersView({ bench }: Props) {
     (f) => f.value === searchParams.get('pos'),
   )?.value ?? 'all') as PositionFilter;
 
-  const { data: weekData, isError: weekError } = useQuery({
-    queryKey: ['week', year],
-    queryFn: () => getWeek(year),
-  });
   const { data: weeklyScores, isError: weeksError } = useQuery({
     queryKey: ['weekly-scores', year],
     queryFn: () => getWeeklyScores(year),
@@ -60,23 +55,15 @@ export default function TopPlayersView({ bench }: Props) {
 
   const playedWeeks = weeklyScores?.map((w) => w.week) ?? [];
   const lastPlayed = playedWeeks[playedWeeks.length - 1] ?? 0;
-  // Until the new week kicks off MFL still reports the last one, which is
-  // already a played week, so only count matchups for the current week
-  const currentMatchups = useMemo(
-    () =>
-      matchups?.filter((matchup) =>
-        matchup.every((team) => team.week === weekData?.week),
-      ),
-    [matchups, weekData],
-  );
   const livePlayers = useMemo(
-    () => (currentMatchups ? playersFromMatchups(currentMatchups) : []),
-    [currentMatchups],
+    () => (matchups ? playersFromMatchups(matchups) : []),
+    [matchups],
   );
+  // Only ever the week in progress, but the weekly scores may have loaded
+  // since and count it already
+  const matchupsWeek = matchups?.[0]?.[0]?.week ?? 0;
   const liveWeek =
-    weekData && weekData.week > lastPlayed && livePlayers.length > 0
-      ? weekData.week
-      : null;
+    matchupsWeek > lastPlayed && livePlayers.length > 0 ? matchupsWeek : null;
   const weeks = liveWeek ? [...playedWeeks, liveWeek] : playedWeeks;
 
   // Default to the week in progress once anyone has scored, otherwise the
@@ -149,9 +136,8 @@ export default function TopPlayersView({ bench }: Props) {
       .filter(([, total]) => total > 0);
   }, [bench, isLive, livePlayers, playedData]);
 
-  // Finished weeks still work if the live matchups or week lookup fail
+  // Finished weeks still work if the live matchups fail
   const loading =
-    (!weekData && !weekError) ||
     !weeklyScores ||
     (!matchups && !liveError) ||
     (Boolean(week) && !isLive && !playedData);

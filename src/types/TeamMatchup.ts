@@ -27,7 +27,7 @@ interface PlayerInfo {
 
 type TeamMatchup = {
   franchiseID: string;
-  // The week MFL is reporting live scores for
+  // The week in progress, which these scores are for
   week?: number;
   score: string;
   yetToPlay: number;

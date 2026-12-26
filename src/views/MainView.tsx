@@ -138,7 +138,7 @@ export default function MainView({ live }: MainViewProps) {
             onNavigate={handleNavigate}
           />
           <HeaderStatus
-            week={currentWeek}
+            week={displayedLive ? currentWeek : weekData?.latestPlayed}
             official={!displayedLive}
             updatedAt={standings ? dataUpdatedAt : undefined}
             inProgress={

@@ -1,8 +1,6 @@
 import getData from './get-data.js';
+import { asList } from '../utils/mfl-weeks.js';
 import { seasonDataSeconds } from '../utils/season-cache.js';
-
-// MFL returns a single object rather than a one-item array
-const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 
 // Every player's points under one league's scoring, by MFL ID, for one week or
 // ('YTD') the season so far. Covers free agents too, not just rostered

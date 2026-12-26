@@ -1,4 +1,5 @@
 import getData from './get-data.js';
+import { asList, teamsOf } from '../utils/mfl-weeks.js';
 
 // Player details change rarely
 const PLAYERS_CACHE_SECONDS = 60 * 60 * 12;
@@ -14,22 +15,13 @@ function withSplitName(player) {
   };
 }
 
-// MFL returns a single object rather than a one-item array
-const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
-
 // Players who appear in a liveScoring export, by MFL ID. Asking MFL for just
 // those players returns about a tenth of the full list, which keeps rebuilding
 // the live endpoints within the free plan's CPU limit. Rosters rarely change
 // within a week, so the same request is usually served from the edge cache.
 export async function getLiveScoringPlayers({ season, liveScoring }) {
-  const franchises = [
-    ...asList(liveScoring.matchup).flatMap((matchup) =>
-      asList(matchup.franchise),
-    ),
-    ...asList(liveScoring.franchise),
-  ];
   const ids = new Set(
-    franchises.flatMap((franchise) =>
+    teamsOf(liveScoring).flatMap((franchise) =>
       asList(franchise.players?.player).map((player) => player.id),
     ),
   );

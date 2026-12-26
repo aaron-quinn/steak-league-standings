@@ -13,6 +13,9 @@ export function isFinishedSeason(season) {
   return Number(season) < Number(getDefaults().season);
 }
 
+// The NFL added a week 18 in 2021. MFL answers a later week with the last one.
+export const lastWeekOf = (season) => (Number(season) >= 2021 ? 18 : 17);
+
 // How long to cache an MFL export for the given season
 export function seasonDataSeconds(season, currentSeasonSeconds) {
   return isFinishedSeason(season)

@@ -2,6 +2,7 @@ import getData from '../api/get-data.js';
 import { getAllPlayers } from '../api/players.js';
 import { parseRosterMoves } from '../utils/roster-moves.js';
 import getDefaults, { leaguesFor } from '../utils/get-defaults.js';
+import { asList } from '../utils/mfl-weeks.js';
 import { seasonDataSeconds } from '../utils/season-cache.js';
 import {
   parseTrades,
@@ -12,8 +13,6 @@ import { loadWeeks } from './weekly-scores.js';
 
 // How long to cache a response with lineup lift left unrated by MFL
 const INCOMPLETE_SECONDS = 60;
-
-const asList = (value) => (Array.isArray(value) ? value : value ? [value] : []);
 
 export default async function tradesYear(c) {
   const season = c.req.param('year') || getDefaults().season;

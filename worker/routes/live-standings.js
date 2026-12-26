@@ -32,11 +32,7 @@ export default async function standingsYear(c) {
 
   for (const [i, league] of leagues.entries()) {
     const [standingsResult, liveResult] = results[i];
-    const {
-      latestResultWeek,
-      standings: teams,
-      error: standingsError,
-    } = standingsResult;
+    const { standings: teams, error: standingsError } = standingsResult;
 
     // MFL rate limits (429) and getStandings reports that by returning only an
     // error, so `teams` is undefined here rather than carrying an error flag.
@@ -66,13 +62,6 @@ export default async function standingsYear(c) {
       matchups,
       week,
     } = liveResult;
-
-    // Between the last game of a week and MFL moving on to the next, MFL's
-    // live scoring still serves the finished week, which the standings
-    // already count. Leave its scores off, as before the next week's kickoff.
-    if (Number(latestResultWeek) >= week) {
-      continue;
-    }
 
     Object.entries(teamList).map((team) => {
       const [teamID, teamData] = team;
@@ -105,8 +94,8 @@ export default async function standingsYear(c) {
 
     if (week <= 14 && matchups) {
       matchups.forEach((matchup) => {
-        const franchise1 = matchup.franchise[0];
-        const franchise2 = matchup.franchise[1];
+        const [franchise1, franchise2] = matchup.franchise;
+        if (!franchise1 || !franchise2) return;
         const id1 = `${league.name}${franchise1.id}`;
         const id2 = `${league.name}${franchise2.id}`;
         const score1 = Number(franchise1.score);

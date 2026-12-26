@@ -1,10 +1,14 @@
 import getSchedule from './get-schedule.js';
 import getData from './get-data.js';
 import { getLiveScoringPlayers } from './players.js';
+import { isWeekOver } from './weekly-results.js';
 import convertTeamCode from '../utils/convert-team-code.js';
+import { byesOf, matchupsOf, teamsOf } from '../utils/mfl-weeks.js';
 
 const LIVE_SCORES_CACHE_SECONDS = 30;
 
+// The week in progress. A finished week MFL is still serving comes back with
+// no matchups, so the last week's scores never show as this week's.
 export default async function getLiveMatchups({
   season,
   leagueID,
@@ -29,15 +33,17 @@ export default async function getLiveMatchups({
       };
     }
 
-    const week = liveScoresResponse.liveScoring.week;
+    const { liveScoring } = liveScoresResponse;
+    const { week } = liveScoring;
+
+    if (await isWeekOver({ season, leagueID, week })) {
+      return { week, matchups: [] };
+    }
 
     const scheduleURL = `/apis/site/v2/sports/football/nfl/scoreboard?week=${week}`;
     const [scheduleResponse, playerMap] = await Promise.all([
       getSchedule(scheduleURL, { cacheSeconds: LIVE_SCORES_CACHE_SECONDS }),
-      getLiveScoringPlayers({
-        season,
-        liveScoring: liveScoresResponse.liveScoring,
-      }),
+      getLiveScoringPlayers({ season, liveScoring }),
     ]);
 
     const teamSchedule = {};
@@ -71,11 +77,7 @@ export default async function getLiveMatchups({
       });
     }
 
-    const matchups = liveScoresResponse.liveScoring.matchup;
-    const teamsOnBye = liveScoresResponse.liveScoring.franchise;
-
     const liveScores = {};
-    const matchupData = [];
 
     const processFranchise = (team) => {
       const { id, score, players: teamPlayersData } = team;
@@ -156,8 +158,6 @@ export default async function getLiveMatchups({
       });
 
       liveScores[`${prefix}${id}`] = {
-        // MFL keeps serving the last week until the next one kicks off, so
-        // pages can tell those leftover scores from the current week's
         week: parseInt(week, 10),
         score,
         yetToPlay,
@@ -167,51 +167,20 @@ export default async function getLiveMatchups({
       };
     };
 
-    (matchups || []).forEach((matchup) => {
-      const matchupTeams = matchup.franchise;
-      matchupTeams.forEach(processFranchise);
+    teamsOf(liveScoring).forEach(processFranchise);
 
-      const team1ID = matchupTeams[0]?.id ?? null;
-      const team2ID = matchupTeams[1]?.id ?? null;
+    // Each matchup's teams, then each team without one on its own
+    const matchups = [
+      ...matchupsOf(liveScoring).map((matchup) => matchup.franchise),
+      ...byesOf(liveScoring).map((team) => [team]),
+    ].map((teams) =>
+      teams.map(({ id }) => ({
+        franchiseID: `${prefix}${id}`,
+        ...liveScores[`${prefix}${id}`],
+      })),
+    );
 
-      let currentMatchup = [];
-      if (team1ID !== null) {
-        currentMatchup.push({
-          franchiseID: `${prefix}${team1ID}`,
-          ...liveScores[`${prefix}${team1ID}`],
-        });
-      }
-      if (team2ID !== null) {
-        currentMatchup.push({
-          franchiseID: `${prefix}${team2ID}`,
-          ...liveScores[`${prefix}${team2ID}`],
-        });
-      }
-
-      matchupData.push(currentMatchup);
-    });
-
-    if (teamsOnBye) {
-      const byeTeams = Array.isArray(teamsOnBye) ? teamsOnBye : [teamsOnBye];
-      byeTeams.forEach(processFranchise);
-
-      byeTeams.forEach((team) => {
-        const teamID = team?.id ?? null;
-        if (teamID !== null) {
-          matchupData.push([
-            {
-              franchiseID: `${prefix}${teamID}`,
-              ...liveScores[`${prefix}${teamID}`],
-            },
-          ]);
-        }
-      });
-    }
-
-    return {
-      week,
-      matchups: matchupData,
-    };
+    return { week, matchups };
   } catch (error) {
     return { error };
   }

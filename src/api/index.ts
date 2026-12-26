@@ -13,8 +13,15 @@ export async function getStandings(url: string): Promise<StandingsData> {
   return data;
 }
 
-export async function getWeek(year: number): Promise<{ week: number }> {
-  const { data } = await api.get<{ week: number }>(`/week/${year}`);
+interface Week {
+  // The week being played or up next; the season's last once it is over
+  week: number;
+  // The latest finished week, 0 before the first
+  latestPlayed: number;
+}
+
+export async function getWeek(year: number): Promise<Week> {
+  const { data } = await api.get<Week>(`/week/${year}`);
   return data;
 }
 

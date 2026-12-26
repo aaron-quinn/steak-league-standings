@@ -1,5 +1,7 @@
 import getData from './get-data.js';
 import { getLiveScoringPlayers } from './players.js';
+import { isWeekOver } from './weekly-results.js';
+import { asList, matchupsOf, teamsOf } from '../utils/mfl-weeks.js';
 
 const LIVE_SCORES_CACHE_SECONDS = 30;
 const SCHEDULE_CACHE_SECONDS = 60 * 60 * 6;
@@ -14,6 +16,8 @@ const gameTimeFormat = new Intl.DateTimeFormat('en-US', {
   timeZoneName: 'short',
 });
 
+// The week in progress. A finished week MFL is still serving comes back with
+// no scores, since the standings already count it.
 export default async function getLiveScores({
   season,
   leagueID,
@@ -39,17 +43,19 @@ export default async function getLiveScores({
       };
     }
 
-    const week = liveScoresResponse.liveScoring.week;
+    const { liveScoring } = liveScoresResponse;
+    const { week } = liveScoring;
+
+    if (await isWeekOver({ season, leagueID, week })) {
+      return { week: parseInt(week, 10), scores: {}, matchups: [] };
+    }
 
     const scheduleURL = `/${season}/export?TYPE=nflSchedule&W=${week}&JSON=1`;
     const projectionsURL = `/${season}/export?TYPE=projectedScores&L=${leagueID}&W=${week}&JSON=1`;
     const [scheduleResponse, playerMap, projectionsResponse] =
       await Promise.all([
         getData(scheduleURL, { cacheSeconds: SCHEDULE_CACHE_SECONDS }),
-        getLiveScoringPlayers({
-          season,
-          liveScoring: liveScoresResponse.liveScoring,
-        }),
+        getLiveScoringPlayers({ season, liveScoring }),
         // Live standings still work if MFL temporarily cannot serve projections.
         includeProjections
           ? getData(projectionsURL, { cacheSeconds: 60 * 60 }).catch(
@@ -75,17 +81,12 @@ export default async function getLiveScores({
     const hasProjections = projectionByPlayer.size > 0;
 
     const teamSchedule = {};
-    if (scheduleResponse.nflSchedule && scheduleResponse.nflSchedule.matchup) {
-      scheduleResponse.nflSchedule.matchup.forEach((matchup) => {
-        const kickoff = parseInt(matchup.kickoff, 10);
-        matchup.team.forEach((t) => {
-          teamSchedule[t.id] = kickoff;
-        });
+    asList(scheduleResponse.nflSchedule?.matchup).forEach((matchup) => {
+      const kickoff = parseInt(matchup.kickoff, 10);
+      matchup.team.forEach((t) => {
+        teamSchedule[t.id] = kickoff;
       });
-    }
-
-    const matchups = liveScoresResponse.liveScoring.matchup;
-    const teamsOnBye = liveScoresResponse.liveScoring.franchise;
+    });
 
     const liveScores = {};
 
@@ -173,19 +174,11 @@ export default async function getLiveScores({
       };
     };
 
-    (matchups || []).forEach((matchup) => {
-      const matchupTeams = matchup.franchise;
-      matchupTeams.forEach(processFranchise);
-    });
-
-    if (teamsOnBye) {
-      const byeTeams = Array.isArray(teamsOnBye) ? teamsOnBye : [teamsOnBye];
-      byeTeams.forEach(processFranchise);
-    }
+    teamsOf(liveScoring).forEach(processFranchise);
 
     return {
       scores: liveScores,
-      matchups: matchups || [],
+      matchups: matchupsOf(liveScoring),
       week: parseInt(week, 10),
     };
   } catch (error) {
